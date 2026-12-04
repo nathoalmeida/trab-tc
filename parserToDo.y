@@ -1,6 +1,8 @@
 {
 module ParserToDo where
-import Data.Char
+import Data.Char (isAlpha, isSpace)
+import System.IO (hSetEncoding, stdin, stdout, utf8)
+import TLam (Term(..))
 }
 
 %name parserlamb
@@ -16,21 +18,23 @@ import Data.Char
 	
 %%
 
--- regras de producao da gramatica
+-- Aplicacao associa a esquerda; a abstracao se estende ate o fim do termo.
+CalcLamb
+    : lam var '.' CalcLamb                   { Abs $2 $4 }
+    | AppTerm                                { $1 }
 
-CalcLamb : lam var '.' CalcLamb               { Abs $2 ( $4 ) }
-         | lam var '.' '('CalcLamb')'         { Abs $2 ( $5 ) }
--- Continuar	     ...
+AppTerm
+    : AppTerm Atom                           { App $1 $2 }
+    | Atom                                   { $1 }
+
+Atom
+    : var                                    { Var $1 }
+    | '(' CalcLamb ')'                       { $2 }
 {
 
 parseError :: [Token] -> a
-parseError b = error "Parse Error"
-
-data Term 
-		= Abs Char Term
-		| App Term Term
-		| Var Char
-	deriving Show
+parseError [] = error "Parse Error: entrada incompleta"
+parseError (token:_) = error ("Parse Error perto de " ++ show token)
 
 data Token 
 		= TokenVar Char
@@ -38,14 +42,25 @@ data Token
 		| TokenOB
 		| TokenCB
 		| TokenLam 
-	deriving Show
+	deriving (Eq, Show)
 
-- ToDo: implementar a função lexer abaixo
 lexer :: String -> [Token]
 lexer [] = []
-lexer (c:cs) = undefined
+lexer (c:cs)
+	| isSpace c = lexer cs
+	| c == '\\' || c == 'λ' = TokenLam : lexer cs
+	| isAlpha c = TokenVar c : lexer cs
+	| c == '.' = TokenPoint : lexer cs
+	| c == '(' = TokenOB : lexer cs
+	| c == ')' = TokenCB : lexer cs
+	| otherwise = error ("Lexer: caractere invalido " ++ show c)
 
 
-main = getContents >>= print . parserlamb .lexer
+main :: IO ()
+main = do
+	hSetEncoding stdin utf8
+	hSetEncoding stdout utf8
+	input <- getContents
+	print (parserlamb (lexer input))
 
 }
